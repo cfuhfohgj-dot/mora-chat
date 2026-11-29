@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#075E54">
+<meta name="description" content="MORA Chat — شات فوري زي واتساب: رسايل، جروبات، صور، رسايل صوتية، علامات قراءة وحالة اتصال">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>MORA Chat</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+:root{
+  --green-dark:#075E54; --green:#128C7E; --green-light:#25D366;
+  --bubble-out:#DCF8C6; --bubble-in:#FFFFFF;
+  --bg:#ECE5DD; --header:rgba(7,94,84,.92);
+  --text:#111b21; --muted:#667781; --tick-read:#53BDEB;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#0b141a;color:var(--text);direction:rtl}
+#app{height:100dvh;max-width:520px;margin:0 auto;position:relative;background:var(--bg);box-shadow:0 0 40px rgba(0,0,0,.5);overflow:hidden}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);transition:transform .28s ease,opacity .28s ease}
+.screen.hidden{transform:translateX(-40px);opacity:0;pointer-events:none}
+[dir="rtl"] .screen.hidden{transform:translateX(40px)}
+
+/* ===== headers ===== */
+.hdr{background:var(--header);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#fff;
+  padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px;z-index:5;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+.hdr .title{font-size:20px;font-weight:700;letter-spacing:.3px}
+.hdr .spacer{flex:1}
+.hdr button{background:none;border:none;color:#fff;font-size:21px;cursor:pointer;padding:6px;border-radius:50%}
+.hdr button:active{background:rgba(255,255,255,.15)}
+.iconbtn{width:38px;height:38px;display:grid;place-items:center}
+.backbtn{font-size:24px;line-height:1}
+.avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;flex-shrink:0;user-select:none}
+.avatar.sm{width:34px;height:34px;font-size:15px}
+.hdr .who{display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer}
+.hdr .who .nm{font-size:16.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr .who .st{font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr .who .col{display:flex;flex-direction:column;min-width:0}
+
+/* ===== wallpaper ===== */
+.chat-bg{flex:1;overflow-y:auto;padding:14px 10px 8px;display:flex;flex-direction:column;gap:2px;
+  background-color:var(--bg);
+  background-image:radial-gradient(rgba(7,94,84,.06) 1.2px, transparent 1.3px),radial-gradient(rgba(7,94,84,.045) 1.2px, transparent 1.3px);
+  background-size:26px 26px;background-position:0 0,13px 13px}
+
+/* ===== chat list ===== */
+.searchbox{padding:8px 12px;background:var(--bg)}
+.searchbox input{width:100%;border:none;outline:none;background:#fff;border-radius:22px;padding:10px 18px;font-size:15px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.chatlist{flex:1;overflow-y:auto;background:#fff}
+.chatitem{display:flex;align-items:center;gap:12px;padding:11px 14px;cursor:pointer;border-bottom:1px solid #f0f2f5;transition:background .15s}
+.chatitem:active{background:#f0f2f5}
+.chatitem .mid{flex:1;min-width:0}
+.chatitem .nm{font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px}
+.chatitem .pv{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.chatitem .side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.chatitem .tm{font-size:11.5px;color:var(--muted)}
+.chatitem .tm.unread{color:var(--green-light);font-weight:700}
+.badge{min-width:20px;height:20px;border-radius:10px;background:var(--green-light);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;padding:0 6px}
+.online-dot{width:9px;height:9px;border-radius:50%;background:var(--green-light);border:1.5px solid #fff;display:inline-block}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);gap:10px;padding:30px;text-align:center;font-size:15px}
+.empty .big{font-size:52px}
+
+/* ===== FAB ===== */
+.fab{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 22px);inset-inline-end:18px;width:56px;height:56px;border-radius:16px;
+  background:var(--green);color:#fff;border:none;font-size:24px;cursor:pointer;box-shadow:0 4px 14px rgba(7,94,84,.45);
+  display:grid;place-items:center;transition:transform .15s}
+.fab:active{transform:scale(.92)}
+
+/* ===== messages ===== */
+.daytag{align-self:center;background:#fff;color:var(--muted);font-size:12px;padding:5px 14px;border-radius:8px;box-shadow:0 1px 1px rgba(0,0,0,.08);margin:8px 0}
+.msg{max-width:78%;padding:7px 9px 5px;border-radius:10px;position:relative;font-size:15px;line-height:1.45;
+  box-shadow:0 1px 1px rgba(0,0,0,.12);word-break:break-word;animation:pop .18s ease}
+@keyframes pop{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+.msg.in{align-self:flex-start;background:var(--bubble-in);border-start-start-radius:0}
+.msg.out{align-self:flex-end;background:var(--bubble-out);border-start-end-radius:0}
+.msg .sender{font-size:12.5px;font-weight:700;margin-bottom:2px}
+.msg .meta{display:flex;align-items:center;gap:4px;justify-content:flex-end;font-size:10.5px;color:#8a9ba6;margin-top:2px;float:left;padding-inline-start:8px;transform:translateY(4px)}
+.msg .ticks{font-size:13px;letter-spacing:-2px;color:#8a9ba6}
+.msg .ticks.read{color:var(--tick-read)}
+.msg img.media{max-width:100%;border-radius:8px;display:block;cursor:pointer}
+.msg audio{display:block;width:210px;max-width:100%;margin-top:2px}
+.msg .pad-media{padding:4px}
+.msg .pad-media .txt{padding:2px 5px 0}
+
+/* ===== input bar ===== */
+.inputbar{display:flex;align-items:flex-end;gap:8px;padding:8px 8px calc(env(safe-area-inset-bottom) + 8px);background:transparent}
+.inputwrap{flex:1;background:#fff;border-radius:24px;display:flex;align-items:center;min-height:46px;box-shadow:0 1px 3px rgba(0,0,0,.12);padding:0 6px}
+.inputwrap textarea{flex:1;border:none;outline:none;resize:none;font-size:15.5px;font-family:inherit;padding:12px 8px;max-height:110px;background:transparent;line-height:1.35}
+.inputwrap .attach{font-size:21px;color:var(--muted);background:none;border:none;cursor:pointer;padding:8px;border-radius:50%}
+.roundbtn{width:46px;height:46px;border-radius:50%;background:var(--green);color:#fff;border:none;font-size:19px;cursor:pointer;
+  display:grid;place-items:center;flex-shrink:0;box-shadow:0 2px 8px rgba(7,94,84,.4);transition:transform .12s,background .2s}
+.roundbtn:active{transform:scale(.9)}
+.roundbtn.rec{background:#e53935;animation:pulse 1.1s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(229,57,53,.5)}70%{box-shadow:0 0 0 12px rgba(229,57,53,0)}100%{box-shadow:0 0 0 0 rgba(229,57,53,0)}}
+.recbar{flex:1;background:#fff;border-radius:24px;display:flex;align-items:center;gap:10px;height:46px;padding:0 14px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.recdot{width:11px;height:11px;border-radius:50%;background:#e53935;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.recbar .t{font-size:15px;font-weight:600}
+.recbar .hint{flex:1;text-align:center;color:var(--muted);font-size:13px}
+
+/* ===== contacts screen ===== */
+.contactlist{flex:1;overflow-y:auto;background:#fff}
+.groupbar{display:flex;align-items:center;gap:12px;padding:13px 14px;cursor:pointer;border-bottom:1px solid #f0f2f5;font-weight:600;color:var(--green-dark)}
+.groupbar .gicon{width:40px;height:40px;border-radius:50%;background:var(--green);display:grid;place-items:center;color:#fff;font-size:20px}
+.member-chip{display:inline-flex;align-items:center;gap:5px;background:#d9fdd3;color:#075e54;border-radius:14px;padding:4px 10px;font-size:13px;margin:2px}
+.check{width:22px;height:22px;border-radius:50%;border:2px solid #cfd8dc;display:grid;place-items:center;color:#fff;font-size:13px;flex-shrink:0}
+.check.on{background:var(--green);border-color:var(--green)}
+.groupname-row{padding:12px 14px;background:#fff;display:none}
+.groupname-row input{width:100%;border:none;border-bottom:2px solid var(--green);outline:none;font-size:16px;padding:8px 4px;font-family:inherit}
+
+/* ===== name screen ===== */
+#nameScreen{background:linear-gradient(160deg,#075E54 0%,#128C7E 55%,#25D366 130%);align-items:center;justify-content:center;padding:30px;color:#fff}
+#nameScreen .logo{font-size:64px;margin-bottom:8px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.3))}
+#nameScreen h1{font-size:30px;margin-bottom:6px}
+#nameScreen p{opacity:.85;margin-bottom:26px;font-size:14.5px;text-align:center;line-height:1.7}
+#nameScreen input{width:100%;max-width:320px;border:none;outline:none;border-radius:26px;padding:14px 22px;font-size:17px;text-align:center;font-family:inherit;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+#nameScreen button{margin-top:16px;background:#fff;color:var(--green-dark);border:none;border-radius:26px;padding:13px 44px;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);transition:transform .15s}
+#nameScreen button:active{transform:scale(.95)}
+
+/* ===== overlays ===== */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;place-items:center;z-index:50;cursor:zoom-out}
+.overlay.show{display:grid}
+.overlay img{max-width:94vw;max-height:88vh;border-radius:8px}
+.toast{position:absolute;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(17,27,33,.92);color:#fff;padding:9px 20px;border-radius:20px;font-size:13.5px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:60;white-space:nowrap}
+.toast.show{opacity:1}
+.statusbar{color:var(--muted);font-size:11.5px;text-align:center;padding:2px;background:transparent}
+.statusbar.off{background:#f7d774;color:#5d4a00}
+::-webkit-scrollbar{width:0;height:0}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ name screen ============ -->
+  <section id="nameScreen" class="screen">
+    <div class="logo">💬</div>
+    <h1>MORA Chat</h1>
+    <p>شات فوري بكل اللي بتحلم بيه:<br>رسايل، جروبات، صور، رسايل صوتية، وعلامات قراءة</p>
+    <input id="nameInput" maxlength="30" placeholder="اكتب اسمك هنا" autocomplete="off">
+    <button id="nameGo">يلا بينا 🚀</button>
+    <p style="font-size:12px;opacity:.8;margin-top:22px;max-width:300px;line-height:1.7">⚠️ التطبيق ده مش مشفّر من طرف لطرف، ومالوش علاقة بواتساب. متبعتش فيه أسرار أو بيانات حساسة.</p>
+  </section>
+
+  <!-- ============ chats list ============ -->
+  <section id="chatsScreen" class="screen hidden">
+    <div class="hdr">
+      <div class="title">MORA Chat</div>
+      <div class="spacer"></div>
+      <span id="netDot" style="font-size:12px;opacity:.85">متصل</span>
+    </div>
+    <div class="searchbox"><input id="chatSearch" placeholder="ابحث في المحادثات 🔍"></div>
+    <div class="chatlist" id="chatList"></div>
+    <div style="background:#fff;color:#667781;font-size:11px;text-align:center;padding:6px 12px calc(env(safe-area-inset-bottom) + 6px);border-top:1px solid #f0f2f5">🔓 مش مشفّر من طرف لطرف · تطبيق مستقل ومالوش علاقة بواتساب</div>
+    <button class="fab" id="fabNew">✏️</button>
+  </section>
+
+  <!-- ============ contacts / new chat ============ -->
+  <section id="contactsScreen" class="screen hidden">
+    <div class="hdr">
+      <button class="iconbtn backbtn" id="contactsBack">→</button>
+      <div class="title" style="font-size:18px">محادثة جديدة</div>
+    </div>
+    <div class="groupname-row" id="groupNameRow"><input id="groupName" placeholder="اسم المجموعة" maxlength="40"></div>
+    <div id="chips" style="background:#fff;padding:4px 10px"></div>
+    <div class="contactlist" id="contactList">
+      <div class="groupbar" id="newGroupBar"><div class="gicon">👥</div> مجموعة جديدة</div>
+      <div id="contactItems"></div>
+    </div>
+    <button class="fab hidden" id="fabGroup" style="display:none">✔️</button>
+  </section>
+
+  <!-- ============ conversation ============ -->
+  <section id="chatScreen" class="screen hidden">
+    <div class="hdr">
+      <button class="iconbtn backbtn" id="chatBack">→</button>
+      <div class="who" id="chatWho">
+        <div class="avatar sm" id="chatAvatar">م</div>
+        <div class="col">
+          <div class="nm" id="chatName">...</div>
+          <div class="st" id="chatStatus"></div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+    </div>
+    <div class="statusbar off" id="offBar" style="display:none">مفيش نت.. هنرجع نوصل لوحدنا</div>
+    <div class="chat-bg" id="msgArea"></div>
+    <div class="inputbar" id="inputBar">
+      <div class="inputwrap">
+        <textarea id="msgInput" rows="1" placeholder="اكتب رسالة"></textarea>
+        <button class="attach" id="attachBtn">📎</button>
+      </div>
+      <button class="roundbtn" id="micBtn">🎤</button>
+      <button class="roundbtn" id="sendBtn" style="display:none">➤</button>
+    </div>
+    <div class="inputbar" id="recBar" style="display:none">
+      <button class="roundbtn" id="recCancel" style="background:#90a4ae">✖</button>
+      <div class="recbar">
+        <div class="recdot"></div>
+        <span class="t" id="recTime">0:00</span>
+        <span class="hint">بتسجل صوت...</span>
+      </div>
+      <button class="roundbtn" id="recSend">➤</button>
+    </div>
+  </section>
+
+  <div class="overlay" id="imgOverlay"><img id="overlayImg"></div>
+  <div class="toast" id="toast"></div>
+</div>
+<input type="file" id="fileInput" accept="image/*" style="display:none">
+
+<script>
+/* ================= CONFIG ================= */
+const SUPABASE_URL = "https://tzejrrlfkrjuokppgreh.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR6ZWpycmxma3JqdW9rcHBncmVoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5MTQxMjksImV4cCI6MjExMTQ5MDEyOX0.wAIRKAjPJJjVexiFnG2HAcvWAR5BdzV-iTmf6ylu9us";
+/* =========================================== */
+
+const $ = id => document.getElementById(id);
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let me = null;
+const oldName = (()=>{try{return (JSON.parse(localStorage.getItem('mora_profile')||'null')||{}).name||''}catch(e){return ''}})();
+let myChats = new Map();          // chat_id -> chat object {members:[profile], messages:[]}
+let profiles = new Map();         // id -> profile
+let reads = new Map();            // `${chat_id}:${profile_id}` -> last_read_at
+let onlineIds = new Set();
+let currentChatId = null;
+let groupMode = false, picked = new Set();
+let presenceChan = null, chatChan = null, globalChan = null;
+let typingTimer = null, typingHideTimer = null;
+let recorder = null, recChunks = [], recStart = 0, recTick = null;
+
+const AV_COLORS = ['#e91e63','#9c27b0','#3f51b5','#009688','#ff5722','#795548','#607d8b','#f44336','#4caf50','#ff9800'];
+const avColor = id => { let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))>>>0; return AV_COLORS[h%AV_COLORS.length]; };
+const initial = n => (n||'؟').trim().charAt(0);
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtTime = ts => new Intl.DateTimeFormat('ar-EG',{hour:'numeric',minute:'2-digit'}).format(new Date(ts));
+const dayLabel = ts => {
+  const d=new Date(ts), now=new Date();
+  const one=new Date(now); one.setDate(one.getDate()-1);
+  if(d.toDateString()===now.toDateString()) return 'النهارده';
+  if(d.toDateString()===one.toDateString()) return 'إمبارح';
+  return new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long'}).format(d);
+};
+const ago = ts => {
+  const s=(Date.now()-new Date(ts).getTime())/1000;
+  if(s<60) return 'من ثواني';
+  if(s<3600) return `من ${Math.floor(s/60)} د`;
+  if(s<86400) return `من ${Math.floor(s/3600)} س`;
+  return dayLabel(ts);
+};
+const toast = t => { const el=$('toast'); el.textContent=t; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2200); };
+
+function show(id){
+  for(const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id!==id);
+}
+
+/* ============ boot ============ */
+(async()=>{
+  let {data:{session}} = await sb.auth.getSession();
+  if(!session){ const r = await sb.auth.signInAnonymously(); if(r.error){ show('nameScreen'); return toast('مشكلة في الاتصال، حدّث الصفحة'); } session=r.data.session; }
+  const {data:p} = await sb.from('profiles').select('*').eq('auth_id', session.user.id).maybeSingle();
+  if(p){ me=p; boot(); }
+  else { $('nameInput').value = oldName; show('nameScreen'); setTimeout(()=>$('nameInput').focus(),300); }
+})();
+
+$('nameGo').onclick = async () => {
+  const name = $('nameInput').value.trim();
+  if(!name) return toast('اكتب اسمك الأول يا بطل');
+  $('nameGo').textContent = 'ثانية...';
+  const {data, error} = await sb.from('profiles').insert({name}).select().single();
+  if(error){ $('nameGo').textContent='يلا بينا 🚀'; return toast('حصلت مشكلة، جرب تاني'); }
+  me = data;
+  boot();
+};
+
+async function boot(){
+  show('chatsScreen');
+  await refreshProfiles();
+  await loadChats();
+  startRealtime();
+  startPresence();
+  heartbeat();
+  setInterval(heartbeat, 60000);
+  document.addEventListener('visibilitychange', ()=>{ if(document.hidden) heartbeat(); });
+}
+
+async function heartbeat(){
+  if(!me) return;
+  await sb.from('profiles').update({last_seen:new Date().toISOString()}).eq('id', me.id);
+}
+
+async function refreshProfiles(){
+  const {data} = await sb.from('profiles').select('*').order('created_at',{ascending:true});
+  (data||[]).forEach(p=>profiles.set(p.id,p));
+  if(me && profiles.has(me.id)) me = profiles.get(me.id);
+}
+
+/* ============ chat list ============ */
+async function loadChats(){
+  const {data:mems} = await sb.from('chat_members').select('chat_id').eq('profile_id', me.id);
+  const ids = (mems||[]).map(m=>m.chat_id);
+  if(!ids.length){ renderChatList(); return; }
+  const [{data:chats},{data:members},{data:msgs},{data:rds}] = await Promise.all([
+    sb.from('chats').select('*').in('id', ids),
+    sb.from('chat_members').select('*').in('chat_id', ids),
+    sb.from('messages').select('*').in('chat_id', ids).order('created_at',{ascending:false}).limit(400),
+    sb.from('chat_reads').select('*').in('chat_id', ids),
+  ]);
+  myChats.clear();
+  (chats||[]).forEach(c=>myChats.set(c.id, {...c, memberIds:[], messages:[]}));
+  (members||[]).forEach(m=>{ const c=myChats.get(m.chat_id); if(c) c.memberIds.push(m.profile_id); });
+  (rds||[]).forEach(r=>reads.set(r.chat_id+':'+r.profile_id, r.last_read_at));
+  (msgs||[]).reverse().forEach(m=>{ const c=myChats.get(m.chat_id); if(c) c.messages.push(m); });
+  // fetch any missing profiles (members not in our list yet)
+  const missing = [...new Set([...myChats.values()].flatMap(c=>c.memberIds))].filter(id=>!profiles.has(id));
+  if(missing.length){
+    const {data:ps} = await sb.from('profiles').select('*').in('id', missing);
+    (ps||[]).forEach(p=>profiles.set(p.id,p));
+  }
+  renderChatList();
+}
+
+function chatTitle(c){
+  if(c.is_group) return c.name || 'مجموعة';
+  const other = c.memberIds.find(id=>id!==me.id);
+  return profiles.get(other)?.name || 'مستخدم';
+}
+function chatOtherId(c){ return c.memberIds.find(id=>id!==me.id); }
+function previewText(m){
+  if(!m) return '';
+  if(m.kind==='image') return '📷 صورة';
+  if(m.kind==='audio') return '🎤 رسالة صوتية';
+  return m.content || '';
+}
+function unreadCount(c){
+  const my = reads.get(c.id+':'+me.id) || '1970-01-01';
+  return c.messages.filter(m=>m.sender_id!==me.id && m.created_at>my).length;
+}
+function isReadByAll(c, m){
+  return c.memberIds.filter(id=>id!==me.id).every(id => (reads.get(c.id+':'+id)||'1970') >= m.created_at);
+}
+
+function renderChatList(){
+  const q = ($('chatSearch').value||'').trim();
+  const list = [...myChats.values()]
+    .filter(c=>!q || chatTitle(c).includes(q))
+    .sort((a,b)=>{
+      const ta=a.messages.length?a.messages[a.messages.length-1].created_at:a.created_at;
+      const tb=b.messages.length?b.messages[b.messages.length-1].created_at:b.created_at;
+      return tb.localeCompare(ta);
+    });
+  const el = $('chatList');
+  if(!list.length){
+    el.innerHTML = `<div class="empty"><div class="big">💬</div><div>لسه مفيش محادثات.<br>دوس على ✏️ تحت وابدأ كلم حد.</div></div>`;
+    return;
+  }
+  el.innerHTML = list.map(c=>{
+    const last = c.messages[c.messages.length-1];
+    const un = unreadCount(c);
+    const other = !c.is_group && chatOtherId(c);
+    const online = other && onlineIds.has(other);
+    const t = chatTitle(c);
+    const pvSender = last && c.is_group && last.sender_id!==me.id ? (profiles.get(last.sender_id)?.name||'')+': ' : (last && last.sender_id===me.id ? 'انت: ' : '');
+    return `<div class="chatitem" data-chat="${c.id}">
+      <div class="avatar" style="background:${avColor(c.id)}">${c.is_group?'👥':esc(initial(t))}</div>
+      <div class="mid">
+        <div class="nm">${esc(t)} ${online?'<span class="online-dot"></span>':''}</div>
+        <div class="pv">${esc(pvSender)}${esc(previewText(last))}</div>
+      </div>
+      <div class="side">
+        ${last?`<div class="tm ${un?'unread':''}">${fmtTime(last.created_at)}</div>`:''}
+        ${un?`<div class="badge">${un}</div>`:''}
+      </div>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.chatitem').forEach(it=>it.onclick=()=>openChat(it.dataset.chat));
+}
+$('chatSearch').oninput = renderChatList;
+
+/* ============ contacts ============ */
+$('fabNew').onclick = async () => { groupMode=false; picked.clear(); $('groupNameRow').style.display='none'; $('fabGroup').style.display='none'; $('chips').innerHTML=''; await refreshProfiles(); renderContacts(); show('contactsScreen'); };
+$('contactsBack').onclick = () => show('chatsScreen');
+$('newGroupBar').onclick = () => {
+  groupMode = true; picked.clear();
+  $('groupNameRow').style.display='block';
+  $('fabGroup').style.display='grid';
+  $('newGroupBar').style.display='none';
+  renderContacts();
+};
+function renderContacts(){
+  const items = [...profiles.values()].filter(p=>p.id!==me.id);
+  $('contactItems').innerHTML = items.length? items.map(p=>`
+    <div class="chatitem" data-pid="${p.id}">
+      <div class="avatar" style="background:${avColor(p.id)}">${esc(initial(p.name))}</div>
+      <div class="mid"><div class="nm">${esc(p.name)} ${onlineIds.has(p.id)?'<span class="online-dot"></span>':''}</div>
+      <div class="pv">${onlineIds.has(p.id)?'متصل الآن':'آخر ظهور '+ago(p.last_seen)}</div></div>
+      ${groupMode?`<div class="check ${picked.has(p.id)?'on':''}">${picked.has(p.id)?'✓':''}</div>`:''}
+    </div>`).join('')
+    : `<div class="empty"><div class="big">🙂</div><div>مفيش حد تاني على التطبيق لسه.<br>ابعت اللينك لصحابك يدخلوا!</div></div>`;
+  $('contactItems').querySelectorAll('.chatitem').forEach(it=>it.onclick=()=>{
+    const pid = it.dataset.pid;
+    if(groupMode){
+      picked.has(pid)?picked.delete(pid):picked.add(pid);
+      $('chips').innerHTML=[...picked].map(id=>`<span class="member-chip">${esc(profiles.get(id)?.name||'')}</span>`).join('');
+      renderContacts();
+    } else openDirect(pid);
+  });
+}
+async function openDirect(pid){
+  // reuse existing 1:1 chat if any
+  for(const c of myChats.values()){
+    if(!c.is_group && c.memberIds.includes(pid)){ show('chatsScreen'); return openChat(c.id); }
+  }
+  const {data:chat, error} = await sb.from('chats').insert({is_group:false}).select().single();
+  if(error) return toast('حصلت مشكلة، جرب تاني');
+  await sb.from('chat_members').insert([{chat_id:chat.id, profile_id:me.id},{chat_id:chat.id, profile_id:pid}]);
+  show('chatsScreen');
+  await loadChats(); openChat(chat.id);
+}
+$('fabGroup').onclick = async () => {
+  const name = $('groupName').value.trim();
+  if(!name) return toast('اكتب اسم المجموعة');
+  if(!picked.size) return toast('اختار الأعضاء الأول');
+  const {data:chat, error} = await sb.from('chats').insert({is_group:true, name}).select().single();
+  if(error) return toast('حصلت مشكلة، جرب تاني');
+  await sb.from('chat_members').insert([{chat_id:chat.id, profile_id:me.id}, ...[...picked].map(pid=>({chat_id:chat.id, profile_id:pid}))]);
+  $('groupName').value='';
+  show('chatsScreen');
+  await loadChats(); openChat(chat.id);
+};
+
+/* ============ conversation ============ */
+async function openChat(chatId){
+  currentChatId = chatId;
+  const c = myChats.get(chatId);
+  show('chatScreen');
+  // fresh full history for this chat
+  const {data:msgs} = await sb.from('messages').select('*').eq('chat_id', chatId).order('created_at',{ascending:true}).limit(500);
+  c.messages = msgs||[];
+  renderChatHeader(c);
+  renderMessages(c);
+  markRead(chatId);
+  subscribeChat(chatId);
+}
+$('chatBack').onclick = () => { currentChatId=null; if(chatChan){sb.removeChannel(chatChan); chatChan=null;} renderChatList(); show('chatsScreen'); };
+
+function renderChatHeader(c){
+  const t = chatTitle(c);
+  $('chatName').textContent = t;
+  const av = $('chatAvatar');
+  av.textContent = c.is_group ? '👥' : initial(t);
+  av.style.background = avColor(c.id);
+  updateChatStatus(c);
+}
+function updateChatStatus(c){
+  if(!c) return;
+  const st = $('chatStatus');
+  if(st.dataset.typing==='1') return; // typing hint has priority
+  if(c.is_group){
+    const on = c.memberIds.filter(id=>id!==me.id && onlineIds.has(id)).length;
+    st.textContent = on ? `${on} متصل دلوقتي` : `${c.memberIds.length} أعضاء`;
+  } else {
+    const o = chatOtherId(c);
+    if(onlineIds.has(o)) st.textContent = 'متصل الآن';
+    else { const p=profiles.get(o); st.textContent = p? 'آخر ظهور '+ago(p.last_seen) : ''; }
+  }
+}
+
+function renderMessages(c){
+  const el = $('msgArea');
+  let html = '', lastDay = '';
+  for(const m of c.messages){
+    const dl = dayLabel(m.created_at);
+    if(dl!==lastDay){ html += `<div class="daytag">${dl}</div>`; lastDay=dl; }
+    const mine = m.sender_id===me.id;
+    const senderName = c.is_group && !mine ? `<div class="sender" style="color:${avColor(m.sender_id)}">${esc(profiles.get(m.sender_id)?.name||'')}</div>` : '';
+    const ticks = mine ? `<span class="ticks ${isReadByAll(c,m)?'read':''}">${isReadByAll(c,m)?'✓✓':'✓'}</span>` : '';
+    const meta = `<div class="meta">${fmtTime(m.created_at)} ${ticks}</div>`;
+    let body = '';
+    if(m.kind==='image') body = `<div class="pad-media"><img class="media" data-path="${esc(m.media_url)}" loading="lazy" onclick="viewImg(this.src)">${m.content?`<div class="txt">${esc(m.content)}</div>`:''}</div>`;
+    else if(m.kind==='audio') body = `<audio controls preload="metadata" data-path="${esc(m.media_url)}"></audio>`;
+    else body = esc(m.content);
+    html += `<div class="msg ${mine?'out':'in'}" data-mid="${m.id}">${senderName}${body}${meta}</div>`;
+  }
+  el.innerHTML = html || `<div class="empty"><div class="big">👋</div><div>ابدأ المحادثة.. قول أول كلمة!</div></div>`;
+  el.scrollTop = el.scrollHeight;
+  hydrateMedia(el);
+}
+const urlCache = new Map();
+async function signed(path){
+  const hit = urlCache.get(path); if(hit && hit.exp > Date.now()) return hit.url;
+  const {data} = await sb.storage.from('chat-media').createSignedUrl(path, 3600);
+  if(data){ urlCache.set(path,{url:data.signedUrl, exp:Date.now()+3000*1000}); return data.signedUrl; }
+  return '';
+}
+function hydrateMedia(root){
+  root.querySelectorAll('[data-path]').forEach(async n=>{ if(n.src) return; const u = await signed(n.dataset.path); if(u) n.src=u; });
+}
+window.viewImg = url => { $('overlayImg').src=url; $('imgOverlay').classList.add('show'); };
+$('imgOverlay').onclick = () => $('imgOverlay').classList.remove('show');
+
+async function markRead(chatId){
+  const now = new Date().toISOString();
+  reads.set(chatId+':'+me.id, now);
+  await sb.from('chat_reads').upsert({chat_id:chatId, profile_id:me.id, last_read_at:now});
+  const c = myChats.get(chatId); if(c) renderChatList();
+}
+
+/* ---- send ---- */
+const msgInput = $('msgInput');
+msgInput.addEventListener('input', ()=>{
+  msgInput.style.height='auto'; msgInput.style.height=Math.min(msgInput.scrollHeight,110)+'px';
+  const has = msgInput.value.trim().length>0;
+  $('sendBtn').style.display = has?'grid':'none';
+  $('micBtn').style.display = has?'none':'grid';
+  sendTyping();
+});
+msgInput.addEventListener('keydown', e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendText(); } });
+$('sendBtn').onclick = sendText;
+
+async function sendText(){
+  const txt = msgInput.value.trim();
+  if(!txt || !currentChatId) return;
+  msgInput.value=''; msgInput.style.height='auto';
+  $('sendBtn').style.display='none'; $('micBtn').style.display='grid';
+  const {error} = await sb.from('messages').insert({chat_id:currentChatId, sender_id:me.id, kind:'text', content:txt});
+  if(error) toast('الرسالة ماتبعتتش.. اتأكد من النت');
+}
+
+/* ---- images ---- */
+$('attachBtn').onclick = () => $('fileInput').click();
+$('fileInput').onchange = async e => {
+  const f = e.target.files[0]; e.target.value='';
+  if(!f || !currentChatId) return;
+  toast('بنرفع الصورة...');
+  const path = `${currentChatId}/${Date.now()}_${f.name.replace(/[^\w.]/g,'_')}`;
+  const {error:up} = await sb.storage.from('chat-media').upload(path, f, {contentType:f.type});
+  if(up) return toast('الصورة مارفعتش');
+  await sb.from('messages').insert({chat_id:currentChatId, sender_id:me.id, kind:'image', media_url:path});
+};
+
+/* ---- voice notes ---- */
+$('micBtn').onclick = async () => {
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t)) || '';
+    recorder = new MediaRecorder(stream, mime?{mimeType:mime}:undefined);
+    recChunks = [];
+    recorder.ondataavailable = e=>{ if(e.data.size) recChunks.push(e.data); };
+    recorder.start(250);
+    recStart = Date.now();
+    $('inputBar').style.display='none'; $('recBar').style.display='flex';
+    $('recTime').textContent='0:00';
+    recTick = setInterval(()=>{
+      const s = Math.floor((Date.now()-recStart)/1000);
+      $('recTime').textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+    }, 500);
+  }catch(err){ toast('مش قادر أوصل للمايك.. اسمح بالوصول من المتصفح'); }
+};
+function stopRec(send){
+  if(!recorder) return;
+  clearInterval(recTick);
+  recorder.onstop = async () => {
+    recorder.stream.getTracks().forEach(t=>t.stop());
+    if(send && recChunks.length){
+      const blob = new Blob(recChunks, {type:recorder.mimeType||'audio/webm'});
+      const ext = (recorder.mimeType||'audio/webm').includes('mp4')?'m4a':(recorder.mimeType||'').includes('ogg')?'ogg':'webm';
+      const path = `${currentChatId}/${Date.now()}_voice.${ext}`;
+      toast('بنبعت الصوت...');
+      const {error:up} = await sb.storage.from('chat-media').upload(path, blob, {contentType:blob.type});
+      if(!up){
+        await sb.from('messages').insert({chat_id:currentChatId, sender_id:me.id, kind:'audio', media_url:path});
+      } else toast('الصوت ماتبعتش');
+    }
+    recorder = null; recChunks = [];
+  };
+  recorder.stop();
+  $('inputBar').style.display='flex'; $('recBar').style.display='none';
+}
+$('recSend').onclick = () => stopRec(true);
+$('recCancel').onclick = () => stopRec(false);
+
+/* ---- typing indicator ---- */
+function sendTyping(){
+  if(!chatChan || !currentChatId) return;
+  if(typingTimer) return;
+  chatChan.send({type:'broadcast', event:'typing', payload:{id:me.id, name:me.name}});
+  typingTimer = setTimeout(()=>typingTimer=null, 2500);
+}
+
+/* ============ realtime ============ */
+function startRealtime(){
+  globalChan = sb.channel('global-'+me.id)
+    .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages'}, async payload=>{
+      const m = payload.new;
+      let c = myChats.get(m.chat_id);
+      if(!c){
+        // maybe a new chat someone added me to
+        const {data:mem} = await sb.from('chat_members').select('chat_id').eq('chat_id', m.chat_id).eq('profile_id', me.id).maybeSingle();
+        if(!mem) return;
+        await loadChats();
+        c = myChats.get(m.chat_id); if(!c) return;
+      }
+      if(!c.messages.find(x=>x.id===m.id)) c.messages.push(m);
+      if(!profiles.has(m.sender_id)){
+        const {data:p} = await sb.from('profiles').select('*').eq('id', m.sender_id).maybeSingle();
+        if(p) profiles.set(p.id, p);
+      }
+      if(currentChatId===m.chat_id){
+        renderMessages(c);
+        if(m.sender_id!==me.id) markRead(m.chat_id);
+      }
+      renderChatList();
+    })
+    .on('postgres_changes', {event:'*', schema:'public', table:'chat_reads'}, payload=>{
+      const r = payload.new;
+      if(r && r.chat_id) reads.set(r.chat_id+':'+r.profile_id, r.last_read_at);
+      if(currentChatId){ const c=myChats.get(currentChatId); if(c) renderMessages(c); }
+    })
+    .on('postgres_changes', {event:'UPDATE', schema:'public', table:'profiles'}, payload=>{
+      const p = payload.new; if(p && p.id){ profiles.set(p.id, p); if(currentChatId){ const c=myChats.get(currentChatId); if(c) updateChatStatus(c); } renderChatList(); }
+    })
+    .subscribe(st=>{ $('netDot').textContent = st==='SUBSCRIBED' ? 'متصل' : '...'; });
+}
+
+function subscribeChat(chatId){
+  if(chatChan) sb.removeChannel(chatChan);
+  chatChan = sb.channel('chat:'+chatId, {config:{private:true}})
+    .on('broadcast', {event:'typing'}, ({payload})=>{
+      if(payload.id===me.id || currentChatId!==chatId) return;
+      const st = $('chatStatus');
+      st.dataset.typing='1';
+      st.textContent = (myChats.get(chatId)?.is_group ? (payload.name||'')+' بيكتب' : 'بيكتب') + ' دلوقتي...';
+      clearTimeout(typingHideTimer);
+      typingHideTimer = setTimeout(()=>{ st.dataset.typing=''; updateChatStatus(myChats.get(chatId)); }, 3000);
+    })
+    .subscribe();
+}
+
+function startPresence(){
+  presenceChan = sb.channel('presence:global', {config:{private:true, presence:{key:me.id}}});
+  presenceChan
+    .on('presence', {event:'sync'}, ()=>{
+      const state = presenceChan.presenceState();
+      onlineIds = new Set(Object.keys(state));
+      renderChatList();
+      if(currentChatId) updateChatStatus(myChats.get(currentChatId));
+    })
+    .subscribe(async st=>{ if(st==='SUBSCRIBED') await presenceChan.track({name:me.name, at:Date.now()}); });
+}
+
+/* reconnect helper */
+window.addEventListener('online', ()=>{ $('offBar').style.display='none'; if(me){ startRealtime(); startPresence(); loadChats(); } });
+window.addEventListener('offline', ()=>{ $('offBar').style.display='block'; $('netDot').textContent='غير متصل'; });
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
